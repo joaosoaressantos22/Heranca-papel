@@ -5,7 +5,10 @@
   var obs = new IntersectionObserver(function (es) {
     es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('vista'); obs.unobserve(e.target); } });
   }, { threshold: 0.15 });
-  itens.forEach(function (el, i) { el.classList.add('entra'); el.style.transitionDelay = (el.classList.contains('bolha') ? (i % 5) * 120 : 0) + 'ms'; obs.observe(el); });
+  itens.forEach(function (el, i) {
+    // cenas do vídeo têm a própria animação
+    if (el.closest('#video')) return;
+    el.classList.add('entra'); el.style.transitionDelay = (el.classList.contains('bolha') ? (i % 5) * 120 : 0) + 'ms'; obs.observe(el); });
 })();
 
 // Player de exemplo: a "voz" é sintetizada com Web Audio (murmúrio, sem fala real).
@@ -116,5 +119,64 @@
   tocar.addEventListener('click', function () { tocando ? pausar() : tocarAgora(); });
   volta.addEventListener('click', function () { ir(tempo - 10); });
   linha.addEventListener('input', function () { ir(parseFloat(linha.value)); });
+  pintar();
+})();
+
+// Vídeo demonstrativo (40 s): tudo é função do tempo t, então dá para pausar e retomar.
+// Elementos com data-at/data-until aparecem no tempo certo; .dig digita o texto; .cont conta segundos.
+(function () {
+  var cenas = document.querySelectorAll('#video .cena');
+  if (!cenas.length) return;
+  var INICIOS = [0, 5, 11, 17, 23, 29, 36], TOTAL = 40;
+  var tempos = document.querySelectorAll('#video [data-at]'), digs = document.querySelectorAll('#video .dig'), conts = document.querySelectorAll('#video .cont');
+  var leg = document.getElementById('v-leg'), tela = document.getElementById('v-tela');
+  var capa = document.getElementById('v-capa'), grande = document.getElementById('v-grande');
+  var barrasEl = document.getElementById('v-barras'), barras = [];
+  for (var b = 0; b < 30; b++) { var bi = document.createElement('i'); barrasEl.appendChild(bi); barras.push(bi); }
+  var t = 0, rodando = false, tmr = 0, ultimo = 0, atual = -1;
+  var fmt = function (s) { s = Math.floor(s); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); };
+  var num = function (el, a, d) { return parseFloat(el.getAttribute(a) || d); };
+
+  function pintar() {
+    var i = 0;
+    while (i + 1 < INICIOS.length && t >= INICIOS[i + 1]) i++;
+    if (i !== atual) {
+      atual = i;
+      Array.prototype.forEach.call(cenas, function (c, k) { c.classList.toggle('ativa', k === i); c.classList.toggle('passada', k < i); });
+      leg.textContent = cenas[i].getAttribute('data-leg');
+    }
+    Array.prototype.forEach.call(tempos, function (el) {
+      var ate = el.getAttribute('data-until');
+      el.classList.toggle('on', t >= num(el, 'data-at') && (ate === null || t < parseFloat(ate)));
+    });
+    Array.prototype.forEach.call(digs, function (el) {
+      var txt = el.getAttribute('data-text'), p = (t - num(el, 'data-at')) / num(el, 'data-dur');
+      el.textContent = txt.slice(0, Math.round(txt.length * Math.max(0, Math.min(1, p))));
+    });
+    Array.prototype.forEach.call(conts, function (el) {
+      var p = Math.max(0, Math.min(1, (t - num(el, 'data-at')) / num(el, 'data-dur')));
+      el.textContent = fmt(num(el, 'data-ate') * p);
+    });
+    var falando = t >= 17.8 && t < 21.6; // onda de voz: altura varia com o tempo
+    barras.forEach(function (el, k) {
+      el.style.height = falando ? (12 + 88 * Math.abs(Math.sin(t * 9 + k * 0.8)) * (0.45 + 0.55 * Math.abs(Math.sin(t * 2.7 + k * 0.35)))) + '%' : '8%';
+    });
+  }
+  function parar() { rodando = false; clearInterval(tmr); }
+  function passo() {
+    var agora = performance.now(); t = Math.min(TOTAL, t + (agora - ultimo) / 1000); ultimo = agora;
+    pintar();
+    if (t >= TOTAL) { parar(); capa.classList.remove('some'); } // no fim, volta a capa para assistir de novo
+  }
+  function comecar() {
+    if (t >= TOTAL) t = 0;
+    capa.classList.add('some');
+    rodando = true; ultimo = performance.now(); tmr = setInterval(passo, 50);
+    pintar();
+  }
+  grande.addEventListener('click', function (e) { e.stopPropagation(); comecar(); });
+  function alternar() { rodando ? parar() : comecar(); }
+  tela.addEventListener('click', alternar);
+  tela.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); alternar(); } });
   pintar();
 })();
